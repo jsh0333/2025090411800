@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>광고 수익 시뮬레이터 · CPC·CTR·전환률</title>
+<meta name="description" content="클릭당 비용(CPC), 클릭률(CTR), 전환률, 건당 수익으로 광고 수익/손익을 자동 계산하는 단일 HTML" />
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#fff; --ink:#111; --muted:#5b6475; --accent:#2563eb; --ok:#059669; --warn:#d97706; --bad:#dc2626;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0; font-family: system-ui,-apple-system,Segoe UI,Roboto, Noto Sans KR, Arial, sans-serif; color:var(--ink); background:var(--bg)}
+  header{position:sticky;top:0;z-index:10;background:linear-gradient(180deg,#ffffffee,#ffffffcc);backdrop-filter:saturate(160%) blur(6px); border-bottom:1px solid #e9ecf3}
+  .container{max-width:1100px;margin:0 auto;padding:20px}
+  h1{margin:8px 0 4px;font-size: clamp(20px,3vw,28px)}
+  .sub{margin:0 0 12px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+  .card{background:var(--card);border:1px solid #e7eaf3;border-radius:var(--radius);padding:16px;box-shadow:0 2px 10px rgba(0,0,0,.02)}
+  .input{display:flex;flex-direction:column;gap:6px}
+  label{font-size:12px;color:#485065}
+  input[type="number"], input[type="text"]{width:100%;padding:10px 12px;border:1px solid #d5dbea;border-radius:12px;background:#fff;font-size:14px}
+  input::placeholder{color:#9aa3b2}
+  .unit{font-size:12px;color:#6b7280}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .seg{display:inline-flex;border:1px solid #dbe0ec;border-radius:999px;overflow:hidden}
+  .seg input{display:none}
+  .seg label{padding:8px 12px;font-size:13px;cursor:pointer;color:#495066}
+  .seg input:checked+label{background:var(--accent);color:#fff}
+  .btn{appearance:none;border:1px solid #d5dbea;background:#fff;border-radius:12px;padding:10px 14px;font-weight:600;cursor:pointer}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.ghost{background:#fff}
+  .btn:active{transform:translateY(1px)}
+  .kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .kpi .tile{background:#0f172a; color:#fff; border-radius:14px; padding:14px}
+  .kpi small{opacity:.8}
+  .tile.good{background:linear-gradient(180deg,#0b8b66,#0a6b52)}
+  .tile.warn{background:linear-gradient(180deg,#b45309,#92400e)}
+  .tile.bad{background:linear-gradient(180deg,#b91c1c,#991b1b)}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:10px 8px;border-bottom:1px solid #eef1f6;text-align:right}
+  th:first-child, td:first-child{text-align:left}
+  tfoot td{font-weight:700}
+  .muted{color:var(--muted)}
+  .footer{font-size:12px;color:var(--muted)}
+  @media (min-width: 860px){
+    .left{grid-column: span 7}
+    .right{grid-column: span 5}
+  }
+  @media (max-width: 859px){
+    .left,.right{grid-column: span 12}
+  }
+  @media print{
+    header{position:static;border:none;background:#fff}
+    .btn, .seg, .footer{display:none !important}
+    body{background:#fff}
+    .card{box-shadow:none}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>광고 수익 시뮬레이터</h1>
+      <p class="sub">CPC · CTR · 전환률 · 건당 수익으로 클릭수·광고비·문의수·수익·순이익·ROAS/CPA를 즉시 계산합니다.</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <section class="card left">
+        <div class="row" role="tablist" aria-label="계산 기준">
+          <div class="seg" role="group" aria-label="계산 기준">
+            <input type="radio" id="mode_impr" name="mode" value="impr" checked>
+            <label for="mode_impr">노출수 기반</label>
+            <input type="radio" id="mode_budget" name="mode" value="budget">
+            <label for="mode_budget">예산 기반</label>
+          </div>
+          <button id="btnPresetLow" class="btn ghost" title="보수적 가정 적용">보수적</button>
+          <button id="btnPresetMid" class="btn ghost" title="보통 가정 적용">보통</button>
+          <button id="btnPresetHigh" class="btn ghost" title="공격적 가정 적용">공격적</button>
+          <div style="flex:1"></div>
+          <button id="btnShare" class="btn" title="현재 값을 링크로 저장">링크 복사</button>
+          <button id="btnReset" class="btn" title="모두 초기화">초기화</button>
+          <button id="btnPrint" class="btn primary" title="인쇄 또는 PDF 저장">인쇄</button>
+        </div>
+
+        <div class="grid" style="grid-template-columns:repeat(12,1fr); gap:12px; margin-top:12px">
+          <div class="input" style="grid-column: span 6" data-mode="impr">
+            <label for="impressions">노출수 (Impressions)</label>
+            <input id="impressions" type="number" min="0" step="1" placeholder="예: 10000" />
+          </div>
+          <div class="input" style="grid-column: span 6" data-mode="budget">
+            <label for="budget">예산 (원)</label>
+            <input id="budget" type="number" min="0" step="100" placeholder="예: 20000" />
+          </div>
+
+          <div class="input" style="grid-column: span 6">
+            <label for="ctr">CTR · 클릭률 (%)</label>
+            <input id="ctr" type="number" min="0" step="0.01" placeholder="예: 1" />
+          </div>
+          <div class="input" style="grid-column: span 6">
+            <label for="cpc">CPC · 클릭당 비용 (원)</label>
+            <input id="cpc" type="number" min="0" step="10" placeholder="예: 200" />
+          </div>
+
+          <div class="input" style="grid-column: span 6">
+            <label for="conv">전환률 · 문의발생률 (%)</label>
+            <input id="conv" type="number" min="0" step="0.01" placeholder="예: 10" />
+          </div>
+          <div class="input" style="grid-column: span 6">
+            <label for="payout">건당 수익 (원) <span class="unit">(예: 연락 1건 20,000원)</span></label>
+            <input id="payout" type="number" min="0" step="100" placeholder="예: 20000" />
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <div class="kpi">
+            <div class="tile" id="kpi_clicks"><small>클릭수</small><div class="val" style="font-size:22px;font-weight:800">-</div></div>
+            <div class="tile" id="kpi_leads"><small>문의 건수</small><div class="val" style="font-size:22px;font-weight:800">-</div></div>
+            <div class="tile" id="kpi_spend"><small>광고비 지출</small><div class="val" style="font-size:22px;font-weight:800">-</div></div>
+            <div class="tile" id="kpi_revenue"><small>총수익</small><div class="val" style="font-size:22px;font-weight:800">-</div></div>
+            <div class="tile good" id="kpi_profit"><small>순이익</small><div class="val" style="font-size:22px;font-weight:800">-</div></div>
+            <div class="tile warn" id="kpi_roas"><small>ROAS (수익/광고비)</small><div class="val" style="font-size:22px;font-weight:800">-</div></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:14px">
+          <table aria-label="상세 계산 테이블">
+            <thead>
+              <tr>
+                <th>지표</th>
+                <th>값</th>
+                <th class="muted">설명</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>클릭수</td><td id="tbl_clicks">-</td><td class="muted">노출수×CTR 또는 예산÷CPC</td></tr>
+              <tr><td>광고비 지출</td><td id="tbl_spend">-</td><td class="muted">클릭수×CPC</td></tr>
+              <tr><td>문의 건수</td><td id="tbl_leads">-</td><td class="muted">클릭수×전환률</td></tr>
+              <tr><td>총수익</td><td id="tbl_revenue">-</td><td class="muted">문의 건수×건당 수익</td></tr>
+              <tr><td>순이익</td><td id="tbl_profit">-</td><td class="muted">총수익−광고비</td></tr>
+              <tr><td>CPA (건당 비용)</td><td id="tbl_cpa">-</td><td class="muted">광고비÷문의 건수</td></tr>
+              <tr><td>손익분기 CPC</td><td id="tbl_breakeven_cpc">-</td><td class="muted">= 건당 수익×전환률</td></tr>
+              <tr><td>건당 순이익</td><td id="tbl_unit_profit">-</td><td class="muted">= 건당 수익 − (CPC÷전환률)</td></tr>
+              <tr><td>추정 노출수</td><td id="tbl_impr">-</td><td class="muted">예산 기반일 때 CTR로 역산</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="footer">Tip: 손익여부는 <b>건당 수익×전환률 − CPC</b>로 즉시 판단할 수 있어요. 이 값이 0보다 크면 이익 구조입니다.</p>
+      </section>
+
+      <aside class="card right" aria-label="가이드">
+        <h3 style="margin-top:0">빠른 가이드</h3>
+        <ol style="margin-top:6px; padding-left:18px">
+          <li>왼쪽에서 <b>노출수 기반</b> 또는 <b>예산 기반</b>을 선택합니다.</li>
+          <li>CTR(%)·CPC(원)·전환률(%)·건당 수익(원)을 입력하세요. (예: CTR 1%, CPC 200원, 전환률 10%, 건당 20,000원)</li>
+          <li>실시간으로 클릭수, 광고비, 문의 건수, 수익, 순이익, ROAS/CPA가 계산됩니다.</li>
+          <li>상단 <b>링크 복사</b>로 현재 값을 저장·공유할 수 있습니다.</li>
+        </ol>
+        <div class="card" style="margin-top:12px;background:#f8fafc">
+          <p style="margin:0 0 8px"><b>프리셋</b></p>
+          <ul style="margin:0;padding-left:18px">
+            <li><b>보수적</b>: CTR 0.5% · 전환률 5%</li>
+            <li><b>보통</b>: CTR 1.0% · 전환률 8%</li>
+            <li><b>공격적</b>: CTR 2.0% · 전환률 12%</li>
+          </ul>
+        </div>
+        <div class="card" style="margin-top:12px;background:#fcf6f4">
+          <p style="margin:0 0 8px"><b>해석 팁</b></p>
+          <ul style="margin:0;padding-left:18px">
+            <li><b>손익분기 CPC</b> = 건당 수익×전환률. 실제 CPC가 이 값 이하이면 구조적으로 이익.</li>
+            <li><b>건당 순이익</b> = 건당 수익 − (CPC÷전환률). 전환률이 낮을수록 급격히 악화.</li>
+            <li>CTR은 손익에 직접 영향은 없지만 <i>규모(클릭수)</i>를 바꿔 결과 크기를 키웁니다.</li>
+          </ul>
+        </div>
+        <p class="footer">© Sim calc · Single-file HTML. 블로그에는 iframe으로 임베드하세요.</p>
+      </aside>
+    </div>
+  </main>
+
+<script>
+(function(){
+  const $ = (id)=>document.getElementById(id);
+  const fmt = new Intl.NumberFormat('ko-KR');
+  const fmtWon = (n)=> isFinite(n)? (n<0?'-':'') + fmt.format(Math.abs(Math.round(n)))+'원' : '-';
+  const fmtNum = (n)=> isFinite(n)? fmt.format(Math.round(n)) : '-';
+  const fmtPct = (n)=> isFinite(n)? (Math.round(n*100)/100).toFixed(2)+'%' : '-';
+
+  const els = {
+    modeImpr: $('mode_impr'), modeBudget: $('mode_budget'),
+    impressions: $('impressions'), budget: $('budget'), ctr: $('ctr'), cpc: $('cpc'), conv: $('conv'), payout: $('payout'),
+    btnPrint: $('btnPrint'), btnReset: $('btnReset'), btnShare: $('btnShare'),
+    presetLow: $('btnPresetLow'), presetMid: $('btnPresetMid'), presetHigh: $('btnPresetHigh'),
+    // KPI tiles
+    kClicks: document.querySelector('#kpi_clicks .val'),
+    kLeads: document.querySelector('#kpi_leads .val'),
+    kSpend: document.querySelector('#kpi_spend .val'),
+    kRevenue: document.querySelector('#kpi_revenue .val'),
+    kProfit: document.querySelector('#kpi_profit .val'),
+    kRoas: document.querySelector('#kpi_roas .val'),
+    // table
+    tClicks: $('tbl_clicks'), tSpend: $('tbl_spend'), tLeads: $('tbl_leads'), tRevenue: $('tbl_revenue'), tProfit: $('tbl_profit'),
+    tCPA: $('tbl_cpa'), tBECPC: $('tbl_breakeven_cpc'), tUnitProfit: $('tbl_unit_profit'), tImpr: $('tbl_impr')
+  };
+
+  function readNum(el){ const v = parseFloat(el.value); return isFinite(v)? v : 0; }
+  function percentToRate(p){ return p/100; }
+
+  function setModeUI(){
+    const mode = els.modeImpr.checked? 'impr' : 'budget';
+    document.querySelectorAll('[data-mode]')
+      .forEach(box=>{ box.style.display = (box.getAttribute('data-mode')===mode)? 'block' : 'none'; });
+  }
+
+  function calc(){
+    const mode = els.modeImpr.checked? 'impr' : 'budget';
+    const ctr = percentToRate(readNum(els.ctr));
+    const cpc = readNum(els.cpc);
+    const conv = percentToRate(readNum(els.conv));
+    const payout = readNum(els.payout);
+
+    let clicks=0, spend=0, leads=0, revenue=0, profit=0, roas=NaN, impr=null;
+
+    if(mode==='impr'){
+      const impressions = Math.max(0, Math.floor(readNum(els.impressions)));
+      clicks = impressions * ctr;
+      spend = clicks * cpc;
+      leads = clicks * conv;
+      revenue = leads * payout;
+      profit = revenue - spend;
+      roas = spend>0? revenue/spend : NaN;
+      impr = impressions;
+    } else {
+      const budget = Math.max(0, readNum(els.budget));
+      clicks = cpc>0? budget / cpc : 0;
+      spend = budget;
+      leads = clicks * conv;
+      revenue = leads * payout;
+      profit = revenue - spend;
+      roas = spend>0? revenue/spend : NaN;
+      impr = ctr>0? clicks/ctr : null;
+    }
+
+    // Derived
+    const cpa = leads>0? spend/leads : NaN;
+    const breakEvenCPC = payout * conv; // per-click value at break-even
+    const unitProfit = conv>0? (payout - (cpc/conv)) : NaN; // per lead profit
+
+    // Update UI
+    els.kClicks.textContent = fmtNum(clicks);
+    els.kLeads.textContent = fmtNum(leads);
+    els.kSpend.textContent = fmtWon(spend);
+    els.kRevenue.textContent = fmtWon(revenue);
+    els.kProfit.textContent = fmtWon(profit);
+    els.kRoas.textContent = isFinite(roas)? (Math.round(roas*100)/100).toFixed(2)+'x' : '-';
+
+    els.tClicks.textContent = fmtNum(clicks);
+    els.tSpend.textContent  = fmtWon(spend);
+    els.tLeads.textContent  = fmtNum(leads);
+    els.tRevenue.textContent= fmtWon(revenue);
+    els.tProfit.textContent = fmtWon(profit);
+    els.tCPA.textContent    = isFinite(cpa)? fmtWon(cpa) : '-';
+    els.tBECPC.textContent  = fmtWon(breakEvenCPC);
+    els.tUnitProfit.textContent = isFinite(unitProfit)? fmtWon(unitProfit) : '-';
+    els.tImpr.textContent   = impr==null? '-' : fmtNum(impr);
+
+    // color states for profit tile
+    const profitTile = document.querySelector('#kpi_profit');
+    const roasTile = document.querySelector('#kpi_roas');
+    profitTile.classList.remove('good','warn','bad');
+    roasTile.classList.remove('good','warn','bad');
+    if (profit>0){ profitTile.classList.add('good'); }
+    else if (profit===0){ profitTile.classList.add('warn'); }
+    else { profitTile.classList.add('bad'); }
+
+    if (isFinite(roas)){
+      if (roas>=3) roasTile.classList.add('good');
+      else if (roas>=1) roasTile.classList.add('warn');
+      else roasTile.classList.add('bad');
+    }
+  }
+
+  function applyPreset(kind){
+    const presets = {
+      low: { ctr:0.5, conv:5, cpc:200, payout:20000 },
+      mid: { ctr:1.0, conv:8, cpc:200, payout:20000 },
+      high:{ ctr:2.0, conv:12, cpc:200, payout:20000 }
+    };
+    const p = presets[kind];
+    if(!p) return;
+    els.ctr.value = p.ctr;
+    els.conv.value = p.conv;
+    if(!els.cpc.value) els.cpc.value = p.cpc;
+    if(!els.payout.value) els.payout.value = p.payout;
+    if(els.modeImpr.checked && !els.impressions.value) els.impressions.value = 10000;
+    if(els.modeBudget.checked && !els.budget.value) els.budget.value = 20000;
+    calc();
+  }
+
+  function toParams(){
+    const params = new URLSearchParams();
+    params.set('mode', els.modeImpr.checked? 'impr':'budget');
+    if (els.impressions.value) params.set('imp', els.impressions.value);
+    if (els.budget.value) params.set('budget', els.budget.value);
+    if (els.ctr.value) params.set('ctr', els.ctr.value);
+    if (els.cpc.value) params.set('cpc', els.cpc.value);
+    if (els.conv.value) params.set('cr', els.conv.value);
+    if (els.payout.value) params.set('payout', els.payout.value);
+    return params.toString();
+  }
+
+  function fromParams(){
+    const q = new URLSearchParams(location.search);
+    const mode = q.get('mode');
+    if(mode==='budget') els.modeBudget.checked = true; else els.modeImpr.checked = true;
+    els.impressions.value = q.get('imp')||'';
+    els.budget.value = q.get('budget')||'';
+    els.ctr.value = q.get('ctr')||'';
+    els.cpc.value = q.get('cpc')||'';
+    els.conv.value = q.get('cr')||'';
+    els.payout.value = q.get('payout')||'';
+    setModeUI();
+    calc();
+  }
+
+  // events
+  document.querySelectorAll('input').forEach(i=> i.addEventListener('input', calc));
+  document.querySelectorAll('input[name="mode"]').forEach(i=> i.addEventListener('change', ()=>{ setModeUI(); calc(); }));
+  els.btnPrint.addEventListener('click', ()=> window.print());
+  els.btnReset.addEventListener('click', ()=>{ document.querySelectorAll('input[type="number"]').forEach(i=> i.value=''); els.modeImpr.checked=true; setModeUI(); calc(); history.replaceState(null,'',location.pathname); });
+  els.btnShare.addEventListener('click', async ()=>{
+    const url = location.origin + location.pathname + '?' + toParams();
+    try{ await navigator.clipboard.writeText(url); els.btnShare.textContent='링크 복사됨!'; setTimeout(()=> els.btnShare.textContent='링크 복사', 1200); }
+    catch(e){ prompt('이 링크를 복사하세요:', url); }
+    history.replaceState(null,'',url);
+  });
+  els.presetLow.addEventListener('click', ()=>applyPreset('low'));
+  els.presetMid.addEventListener('click', ()=>applyPreset('mid'));
+  els.presetHigh.addEventListener('click',()=>applyPreset('high'));
+
+  // init
+  setModeUI();
+  fromParams();
+  // Default gentle preset if empty
+  if(!location.search){ applyPreset('mid'); }
+})();
+</script>
+</body>
+</html>
